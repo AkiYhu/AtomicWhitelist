@@ -1,0 +1,125 @@
+name: Build Release APK
+
+# Push a tag like v1.2 to build the signed APK and publish it to:
+#   1. this repository's Release (tag v1.2)
+#   2. the LSPosed module repository Xposed-Modules-Repo/io.github.akiyhu.atomicwhitelist
+#      (tag <versionCode>-<versionName>, e.g. 3-1.2) — only when XMR_TOKEN is set
+# Manual runs (workflow_dispatch) only upload a build artifact.
+#
+# Signing MUST use the original keystore, otherwise Android refuses to
+# install the APK as an upgrade. This workflow fails fast when the signing
+# secrets are missing instead of falling back to the debug key.
+#
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   RELEASE_KEYSTORE_BASE64    base64 of the original release keystore
+#   RELEASE_KEYSTORE_PASSWORD  keystore password
+#   RELEASE_KEY_ALIAS          key alias inside the keystore
+#   RELEASE_KEY_PASSWORD       key password (optional; defaults to keystore password)
+#   XMR_TOKEN                  fine-grained PAT with Contents: read/write on
+#                              Xposed-Modules-Repo/io.github.akiyhu.atomicwhitelist
+#                              (optional; without it the module-repo sync is skipped)
+#
+# Before tagging a new version, bump versionCode / versionName in
+# app/build.gradle.kts.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-37"
+
+      - name: Require the original signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KS_PASS" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Signing secrets are not set. Refusing to build with the debug key: it would not install as an upgrade. Set RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD and RELEASE_KEY_ALIAS from the original keystore."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          chmod 600 "$RUNNER_TEMP/release.keystore"
+
+      - name: Build APK
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          export SIGNING_STORE_FILE="$RUNNER_TEMP/release.keystore"
+          if [ -z "$SIGNING_KEY_PASSWORD" ]; then
+            export SIGNING_KEY_PASSWORD="$SIGNING_STORE_PASSWORD"
+          fi
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --stacktrace
+          ls -lh app/build/outputs/apk/release/
+
+      - name: Prepare release asset
+        id: asset
+        run: |
+          VERSION_NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          VERSION_CODE=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          APK="AtomicWhitelist-${VERSION_NAME}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          sha256sum "$APK"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AtomicWhitelist-apk
+          path: ${{ steps.asset.outputs.apk }}
+
+      - name: Publish to this repository's Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${{ steps.asset.outputs.apk }}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${{ steps.asset.outputs.apk }}" \
+              --title "AtomicWhitelist ${{ steps.asset.outputs.version_name }}" \
+              --generate-notes
+          fi
+
+      - name: Sync to LSPosed module repository
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.XMR_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::XMR_TOKEN secret is not set; skipping LSPosed module repository sync."
+            exit 0
+          fi
+          TAG="${{ steps.asset.outputs.version_code }}-${{ steps.asset.outputs.version_name }}"
+          REPO="Xposed-Modules-Repo/io.github.akiyhu.atomicwhitelist"
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${{ steps.asset.outputs.apk }}" --repo "$REPO" --clobber
+          else
+            gh release create "$TAG" "${{ steps.asset.outputs.apk }}" --repo "$REPO" \
+              --title "${{ steps.asset.outputs.version_name }}" \
+              --notes "AtomicWhitelist ${{ steps.asset.outputs.version_name }}. Source and changelog: https://github.com/AkiYhu/AtomicWhitelist/releases/tag/${GITHUB_REF_NAME}"
+          fi
