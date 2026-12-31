@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- rounded tile -->
+    <path
+        android:fillColor="#4B5BFF"
+        android:pathData="M24,6 L84,6 A18,18 0 0 1 102,24 L102,84 A18,18 0 0 1 84,102 L24,102 A18,18 0 0 1 6,84 L6,24 A18,18 0 0 1 24,6 Z" />
+    <!-- soft highlight -->
+    <path
+        android:fillColor="#33FFFFFF"
+        android:pathData="M24,6 L84,6 A18,18 0 0 1 102,24 L102,46 C78,30 44,28 6,48 L6,24 A18,18 0 0 1 24,6 Z" />
+    <!-- music note -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M64,24 L64,62.5 A11.5,11.5 0 1 1 56,51.6 L56,39 L42,42.5 L42,70.5 A11.5,11.5 0 1 1 34,59.6 L34,32.5 Z" />
+    <!-- small check badge -->
+    <path
+        android:fillColor="#0E9F6E"
+        android:pathData="M74,68 A14,14 0 1 1 45.99,68 A14,14 0 1 1 74,68 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M52.5,68.2 L58.3,74 L67.5,62.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4" />
+</vector>

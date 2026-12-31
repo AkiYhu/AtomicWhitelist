@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">原子随身听白名单</string>
+    <string name="module_description">自定义原子随身听 5.2.0.6 的音乐应用白名单</string>
+</resources>
