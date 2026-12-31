@@ -1,0 +1,10 @@
+# libxposed API 101/102 entry keep rules
+-dontwarn io.github.libxposed.annotation.**
+-adaptresourcefilecontents META-INF/xposed/java_init.list
+-keep,allowoptimization,allowobfuscation public class * extends io.github.libxposed.api.XposedModule {
+    public <init>();
+}
+-keep class io.github.atomicwhitelist.XposedEntry { *; }
+
+# Config model is parsed by name from JSON on both sides of the hook boundary.
+-keep class io.github.atomicwhitelist.Config { *; }

@@ -1,7 +1,12 @@
+.gradle/
 build/
+app/build/
 dist/
+local.properties
 keystore/
 *.apk
 *.keystore
 *.jks
 libs/*.jar
+*.idsig
+.kotlin/
