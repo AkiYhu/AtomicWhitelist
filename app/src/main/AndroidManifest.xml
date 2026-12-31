@@ -41,14 +41,14 @@
         <!-- Read-only fallback bridge for the target process. -->
         <provider
             android:name=".ConfigProvider"
-            android:authorities="io.github.atomicwhitelist.provider"
+            android:authorities="io.github.akiyhu.atomicwhitelist.provider"
             android:enabled="true"
             android:exported="true" />
 
         <!-- Required by libxposed/service so the framework can deliver its binder. -->
         <provider
             android:name="io.github.libxposed.service.XposedProvider"
-            android:authorities="io.github.atomicwhitelist.XposedService"
+            android:authorities="io.github.akiyhu.atomicwhitelist.XposedService"
             android:exported="true" />
     </application>
 </manifest>

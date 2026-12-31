@@ -69,7 +69,7 @@ AtomicWhitelist 是一个面向 **原子随身听 5.2.0.6**（`com.vivo.musicwid
 | 框架 | LSPosed 2.2.3（libxposed API 102） |
 | 设备 | Vivo，Android 15 |
 | 界面 | Miuix 0.9.3 + Material 3 1.4.0（Compose BOM 2026.02.01） |
-| 模块包名 | `io.github.atomicwhitelist` |
+| 模块包名 | `io.github.akiyhu.atomicwhitelist` |
 | 作用域 | `com.vivo.musicwidgetmix`（`staticScope=true`） |
 | 代码热重载 | LSPosed 2.2.3 / API 102 实测通过（同 PID 原子替换 21 个 Hook） |
 
@@ -118,7 +118,7 @@ AtomicWhitelist/
 │   ├── proguard-rules.pro
 │   └── src/main/
 │       ├── AndroidManifest.xml
-│       ├── java/io/github/atomicwhitelist/
+│       ├── java/io/github/akiyhu/atomicwhitelist/
 │       │   ├── XposedEntry.java          # libxposed 入口、21 个 Hook、热重载
 │       │   ├── Config.java               # 配置模型 / JSON / 校验
 │       │   ├── ConfigStore.java          # 本地存储 / Remote 回退读取
@@ -144,7 +144,7 @@ AtomicWhitelist/
 模块 App（Jetpack Compose 设置界面）
   ├─ SharedPreferences：Config JSON + 独立 UI 偏好
   ├─ XposedService.getRemotePreferences("config").putString("json", ...)  ← 主通道（实时）
-  └─ ConfigProvider（content://io.github.atomicwhitelist.provider/config） ← 回退通道
+  └─ ConfigProvider（content://io.github.akiyhu.atomicwhitelist.provider/config） ← 回退通道
 
 目标进程（com.vivo.musicwidgetmix）
   └─ XposedEntry.config()

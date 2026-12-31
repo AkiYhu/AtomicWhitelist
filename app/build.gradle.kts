@@ -22,15 +22,15 @@ val signingKeyAlias = propOrEnv("signing.keyAlias", "SIGNING_KEY_ALIAS", "KEY_AL
 val signingKeyPassword = propOrEnv("signing.keyPassword", "SIGNING_KEY_PASSWORD", "KS_PASS")
 
 android {
-    namespace = "io.github.atomicwhitelist"
+    namespace = "io.github.akiyhu.atomicwhitelist"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "io.github.atomicwhitelist"
+        applicationId = "io.github.akiyhu.atomicwhitelist"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     signingConfigs {

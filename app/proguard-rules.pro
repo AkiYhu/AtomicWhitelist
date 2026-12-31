@@ -4,7 +4,7 @@
 -keep,allowoptimization,allowobfuscation public class * extends io.github.libxposed.api.XposedModule {
     public <init>();
 }
--keep class io.github.atomicwhitelist.XposedEntry { *; }
+-keep class io.github.akiyhu.atomicwhitelist.XposedEntry { *; }
 
 # Config model is parsed by name from JSON on both sides of the hook boundary.
--keep class io.github.atomicwhitelist.Config { *; }
+-keep class io.github.akiyhu.atomicwhitelist.Config { *; }
