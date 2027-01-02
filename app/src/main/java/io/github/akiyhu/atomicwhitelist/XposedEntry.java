@@ -16,32 +16,37 @@ import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
 
 /**
- * libxposed entry point for 原子随身听 (com.vivo.musicwidgetmix) 5.2.0.6.
+ * libxposed entry point for 原子随身听 (com.vivo.musicwidgetmix).
  *
- * Reverse-engineered whitelist gates (obfuscated names from classes.dex):
+ * Target classes and methods are resolved at runtime with LuckyPray/DexKit
+ * ({@link TargetResolver}) from stable strings and call relations, so the
+ * module no longer depends on a single V5 obfuscation mapping. The resolved
+ * gates are:
  *
- *   com.vivo.musicwidgetmix.utils.d
- *     P(Context,String)Z  main/resident whitelist membership
- *     Q(Context,String)Z  resident/keep-alive whitelist membership
- *     M(Context,String)Z  cooperate/partner whitelist membership
- *     S(Context,String)Z  lock-screen whitelist membership
- *     d(Context,String)Z  per-package version/support check used to filter lists
- *     p/o(Context)List    cooperate list (p: base, o: minus remove list)
- *     u/t(Context)List    installed cooperate list (u: base, t: minus remove list)
- *     A/z(Context)List    lock-screen list (A: base, z: minus remove list)
- *     C(Context)List      installed lock-screen support list
- *     I(Context)List      installed cooperate support list
+ *   AppUtils
+ *     P/Q(Context,String)Z  main/resident whitelist membership
+ *     M(Context,String)Z    cooperate/partner whitelist membership
+ *     S(Context,String)Z    lock-screen whitelist membership
+ *     d(Context,String)Z    per-package version/support check
+ *     p/o(Context)List      cooperate list (p: base, o: minus remove list)
+ *     u/t(Context)List      installed cooperate list
+ *     A/z(Context)List      lock-screen list
+ *     C(Context)List        installed lock-screen support list
+ *     I(Context)List        installed cooperate support list
+ *     O(Context,String)Z    host process blacklist (used by allow-all mode)
  *
- *   com.vivo.musicwidgetmix.utils.MusicListUtils
- *     g()List             official remove_music_list
- *     e(Context)List      selected/favorite apps in the widget editor
- *     h(Context)List      "other" apps in the widget editor
- *     f(Context)List      recommended apps ("more") in the widget editor
+ *   MusicListUtils
+ *     g()List               official remove_music_list
+ *     e(Context)List        selected/favorite apps in the widget editor
+ *     h(Context)List        "other" apps in the widget editor
+ *     f(Context)List        recommended apps ("more") in the widget editor
+ *     d(Context,String)List persisted list reader
  *
- *   t3.v (WhitelistManager)
- *     d()List             hard-coded fallback main whitelist
- *     b()List             hard-coded fallback cooperate whitelist
- *     c()List             hard-coded island notification whitelist
+ *   WhitelistManager
+ *     d()/b()/c()List       hard-coded fallback main / cooperate / island lists
+ *
+ *   IslandNotificationManager
+ *     r(Context)V           island manager initializer (captures Context)
  *
  * Code hot reload (libxposed API 102): onHotReloaded() receives the hook handles
  * of the previous generation. Each handle is atomically updated with
@@ -54,12 +59,6 @@ public final class XposedEntry extends XposedModule {
     private static final String TAG = "AtomicWhitelist";
     private static final String TARGET_PACKAGE = "com.vivo.musicwidgetmix";
 
-    private static final String CLASS_APP_UTILS = "com.vivo.musicwidgetmix.utils.d";
-    private static final String CLASS_MUSIC_LIST_UTILS =
-            "com.vivo.musicwidgetmix.utils.MusicListUtils";
-    private static final String CLASS_WHITELIST_MANAGER = "t3.v";
-    private static final String CLASS_ISLAND_MANAGER = "t3.a";
-
     private static volatile Context sAppContext;
 
     // Primary config channel: framework remote preferences (pushed live by
@@ -68,7 +67,7 @@ public final class XposedEntry extends XposedModule {
     private volatile Config mRemoteConfig;
     private volatile String mRemoteJson;
 
-    private volatile Class<?> mListUtilsClass;
+    private volatile Method mRawDataListMethod;
     private volatile Method mIsBlackListMethod;
     private final List<HookHandle> mHookHandles = new ArrayList<>();
     private final List<String> mFailedHooks = new ArrayList<>();
@@ -222,42 +221,20 @@ public final class XposedEntry extends XposedModule {
         mHookCount = 0;
         mFailedHooks.clear();
         mHookHandles.clear();
-        mListUtilsClass = null;
+        mRawDataListMethod = null;
         mIsBlackListMethod = null;
 
         OldHookPool oldPool = oldHandles == null ? null : new OldHookPool(oldHandles);
 
-        Class<?> appUtils = loadClass(cl, CLASS_APP_UTILS);
-        Class<?> listUtils = loadClass(cl, CLASS_MUSIC_LIST_UTILS);
-        Class<?> whitelistManager = loadClass(cl, CLASS_WHITELIST_MANAGER);
-        Class<?> islandManager = loadClass(cl, CLASS_ISLAND_MANAGER);
-        mListUtilsClass = listUtils;
-        if (appUtils != null) {
-            try {
-                mIsBlackListMethod = appUtils.getDeclaredMethod("O", Context.class, String.class);
-            } catch (Throwable ignored) {
-                // Optional helper used only by global allow-all mode.
-            }
-            installAppUtilsHooks(appUtils, oldPool);
-        }
-        if (listUtils != null) installMusicListHooks(oldPool);
-        if (whitelistManager != null) installWhitelistManagerHooks(whitelistManager, oldPool);
-        if (islandManager != null) installIslandContextHook(islandManager, oldPool);
+        TargetResolver.Targets targets = TargetResolver.resolve(cl);
+        mRawDataListMethod = targets.rawDataList;
+        mIsBlackListMethod = targets.blacklist;
+        if (targets.appUtils != null) installAppUtilsHooks(targets, oldPool);
+        if (targets.musicListUtils != null) installMusicListHooks(targets, oldPool);
+        if (targets.whitelistManager != null) installWhitelistManagerHooks(targets, oldPool);
+        if (targets.islandManager != null) installIslandContextHook(targets, oldPool);
 
         if (oldPool != null) oldPool.unhookRemaining();
-    }
-
-    private static Class<?> loadClass(ClassLoader cl, String name) {
-        if (cl == null) {
-            Log.w(TAG, "no host classloader available for " + name);
-            return null;
-        }
-        try {
-            return Class.forName(name, false, cl);
-        } catch (Throwable t) {
-            Log.w(TAG, "target class not found (unsupported host version?): " + name);
-            return null;
-        }
     }
 
     private void logSummary(String reason) {
@@ -268,32 +245,32 @@ public final class XposedEntry extends XposedModule {
                 + " in " + mProcessName);
     }
 
-    private void installAppUtilsHooks(Class<?> cls, OldHookPool pool) {
-        hookBoolean(cls, "AppUtils.P", "P", (cfg, ctx, pkg, base) -> {
+    private void installAppUtilsHooks(TargetResolver.Targets targets, OldHookPool pool) {
+        hookBoolean(targets.mainWhitelist, "AppUtils.P", (cfg, ctx, pkg, base) -> {
             if (isGlobalAllowed(cfg, ctx, pkg)) return true;
             if (cfg.isExcluded(pkg)) return false;
             boolean custom = cfg.isAdded(pkg) && cfg.addToMain;
             return cfg.replaceOfficial ? custom : (base || custom);
         }, pool);
-        hookBoolean(cls, "AppUtils.Q", "Q", (cfg, ctx, pkg, base) -> {
+        hookBoolean(targets.residentWhitelist, "AppUtils.Q", (cfg, ctx, pkg, base) -> {
             if (isGlobalAllowed(cfg, ctx, pkg)) return true;
             if (cfg.isExcluded(pkg)) return false;
             boolean custom = cfg.isAdded(pkg) && cfg.addToMain;
             return cfg.replaceOfficial ? custom : (base || custom);
         }, pool);
-        hookBoolean(cls, "AppUtils.M", "M", (cfg, ctx, pkg, base) -> {
+        hookBoolean(targets.cooperateWhitelist, "AppUtils.M", (cfg, ctx, pkg, base) -> {
             if (isGlobalAllowed(cfg, ctx, pkg)) return true;
             if (cfg.isExcluded(pkg)) return false;
             boolean custom = cfg.isAdded(pkg) && cfg.addToCooperate;
             return cfg.replaceOfficial ? custom : (base || custom);
         }, pool);
-        hookBoolean(cls, "AppUtils.S", "S", (cfg, ctx, pkg, base) -> {
+        hookBoolean(targets.lockWhitelist, "AppUtils.S", (cfg, ctx, pkg, base) -> {
             if (isGlobalAllowed(cfg, ctx, pkg)) return true;
             if (cfg.isExcluded(pkg)) return false;
             boolean custom = cfg.isAdded(pkg) && cfg.addToLock;
             return cfg.replaceOfficial ? custom : (base || custom);
         }, pool);
-        hookBoolean(cls, "AppUtils.d", "d", (cfg, ctx, pkg, base) -> {
+        hookBoolean(targets.versionSupport, "AppUtils.d", (cfg, ctx, pkg, base) -> {
             if (isGlobalAllowed(cfg, ctx, pkg)) return true;
             if (cfg.isExcluded(pkg)) return false;
             boolean custom = cfg.isAdded(pkg) && isInstalled(ctx, pkg)
@@ -301,45 +278,44 @@ public final class XposedEntry extends XposedModule {
             return cfg.replaceOfficial ? custom : (base || custom);
         }, pool);
 
-        hookListWithContext(cls, "AppUtils.p", "p", (base, cfg, ctx) ->
+        hookListWithContext(targets.cooperateBaseList, "AppUtils.p", (base, cfg, ctx) ->
                 extendList(base, cfg, ctx, cfg.addToCooperate, false), pool);
-        hookListWithContext(cls, "AppUtils.o", "o", (base, cfg, ctx) ->
+        hookListWithContext(targets.cooperateList, "AppUtils.o", (base, cfg, ctx) ->
                 extendList(base, cfg, ctx, cfg.addToCooperate, false), pool);
-        hookListWithContext(cls, "AppUtils.u", "u", (base, cfg, ctx) ->
+        hookListWithContext(targets.installedCooperateBase, "AppUtils.u", (base, cfg, ctx) ->
                 extendList(base, cfg, ctx, cfg.addToCooperate, true), pool);
-        hookListWithContext(cls, "AppUtils.t", "t", (base, cfg, ctx) ->
+        hookListWithContext(targets.installedCooperateList, "AppUtils.t", (base, cfg, ctx) ->
                 extendList(base, cfg, ctx, cfg.addToCooperate, true), pool);
 
-        hookListWithContext(cls, "AppUtils.A", "A", (base, cfg, ctx) ->
+        hookListWithContext(targets.lockBaseList, "AppUtils.A", (base, cfg, ctx) ->
                 extendList(base, cfg, ctx, cfg.addToLock, false), pool);
-        hookListWithContext(cls, "AppUtils.z", "z", (base, cfg, ctx) ->
+        hookListWithContext(targets.lockList, "AppUtils.z", (base, cfg, ctx) ->
                 extendList(base, cfg, ctx, cfg.addToLock, false), pool);
-        hookListWithContext(cls, "AppUtils.C", "C", (base, cfg, ctx) ->
+        hookListWithContext(targets.installedLockList, "AppUtils.C", (base, cfg, ctx) ->
                 extendList(base, cfg, ctx, cfg.addToLock, true), pool);
-        hookListWithContext(cls, "AppUtils.I", "I", (base, cfg, ctx) ->
+        hookListWithContext(targets.installedCooperateSupport, "AppUtils.I", (base, cfg, ctx) ->
                 extendList(base, cfg, ctx, cfg.addToCooperate, true), pool);
     }
 
-    private void installMusicListHooks(OldHookPool pool) {
-        if (mListUtilsClass == null) return;
-
+    private void installMusicListHooks(TargetResolver.Targets targets, OldHookPool pool) {
         // Official remove_music_list. Returning empty disables it.
-        Method removeList = findMethod(mListUtilsClass, "MusicListUtils.g", "g");
-        if (removeList != null) {
-            registerHook("MusicListUtils.g", removeList, chain -> {
+        if (targets.removeMusicList != null) {
+            registerHook("MusicListUtils.g", targets.removeMusicList, chain -> {
                 Object base = chain.proceed();
                 Config cfg = config(null);
                 if (!cfg.enabled) return base;
                 if (cfg.ignoreRemoveList) return new ArrayList<String>();
                 return base;
             }, pool);
+        } else {
+            mFailedHooks.add("MusicListUtils.g");
         }
 
-        hookListWithContext(mListUtilsClass, "MusicListUtils.e", "e",
+        hookListWithContext(targets.favoritesList, "MusicListUtils.e",
                 this::adjustFavorites, pool);
-        hookListWithContext(mListUtilsClass, "MusicListUtils.h", "h",
+        hookListWithContext(targets.otherList, "MusicListUtils.h",
                 this::adjustOther, pool);
-        hookListWithContext(mListUtilsClass, "MusicListUtils.f", "f", (base, cfg, ctx) -> {
+        hookListWithContext(targets.moreList, "MusicListUtils.f", (base, cfg, ctx) -> {
             ArrayList<String> out = new ArrayList<>();
             if (cfg.replaceOfficial) return out;
             for (String pkg : base) {
@@ -349,9 +325,9 @@ public final class XposedEntry extends XposedModule {
         }, pool);
     }
 
-    private void installWhitelistManagerHooks(Class<?> cls, OldHookPool pool) {
+    private void installWhitelistManagerHooks(TargetResolver.Targets targets, OldHookPool pool) {
         // Fallback lists inside WhitelistManager (no Context arguments).
-        hookListWithoutContext(cls, "WhitelistManager.d", "d", (base, cfg) -> {
+        hookListWithoutContext(targets.fallbackMain, "WhitelistManager.d", (base, cfg) -> {
             ArrayList<String> out = new ArrayList<>();
             if (!cfg.replaceOfficial) {
                 for (String pkg : base) {
@@ -365,7 +341,7 @@ public final class XposedEntry extends XposedModule {
             }
             return wrapGlobalList(out, cfg);
         }, pool);
-        hookListWithoutContext(cls, "WhitelistManager.b", "b", (base, cfg) -> {
+        hookListWithoutContext(targets.fallbackCooperate, "WhitelistManager.b", (base, cfg) -> {
             ArrayList<String> out = new ArrayList<>();
             if (!cfg.replaceOfficial) {
                 for (String pkg : base) {
@@ -379,7 +355,7 @@ public final class XposedEntry extends XposedModule {
             }
             return wrapGlobalList(out, cfg);
         }, pool);
-        hookListWithoutContext(cls, "WhitelistManager.c", "c", (base, cfg) -> {
+        hookListWithoutContext(targets.fallbackIsland, "WhitelistManager.c", (base, cfg) -> {
             ArrayList<String> out = new ArrayList<>();
             if (!cfg.replaceOfficial) {
                 for (String pkg : base) {
@@ -451,11 +427,15 @@ public final class XposedEntry extends XposedModule {
         }
     }
 
-    private void installIslandContextHook(Class<?> cls, OldHookPool pool) {
-        // t3.a.r(Context) is the island manager initializer. Capturing the
-        // context here lets context-less hooks (WhitelistManager.c) read config.
-        Method init = findMethod(cls, "IslandManager.r", "r", Context.class);
-        if (init == null) return;
+    private void installIslandContextHook(TargetResolver.Targets targets, OldHookPool pool) {
+        // IslandNotificationManager.r(Context) is the island manager
+        // initializer. Capturing the context here lets context-less hooks
+        // (WhitelistManager.c) read config.
+        Method init = targets.islandInit;
+        if (init == null) {
+            mFailedHooks.add("IslandManager.r");
+            return;
+        }
         registerHook("IslandManager.r", init, chain -> {
             captureContext(chain.getArg(0));
             return chain.proceed();
@@ -578,10 +558,12 @@ public final class XposedEntry extends XposedModule {
         List<String> adjust(List<String> base, Config cfg) throws Throwable;
     }
 
-    private void hookBoolean(Class<?> cls, String id, String name, BoolAdjuster adjuster,
+    private void hookBoolean(Method method, String id, BoolAdjuster adjuster,
                              OldHookPool pool) {
-        Method method = findMethod(cls, id, name, Context.class, String.class);
-        if (method == null) return;
+        if (method == null) {
+            mFailedHooks.add(id);
+            return;
+        }
         Hooker hooker = chain -> {
             Context ctx = captureContext(chain.getArg(0));
             Object baseObj = chain.proceed();
@@ -593,10 +575,12 @@ public final class XposedEntry extends XposedModule {
         registerHook(id, method, hooker, pool);
     }
 
-    private void hookListWithContext(Class<?> cls, String id, String name,
+    private void hookListWithContext(Method method, String id,
                                      ContextListAdjuster adjuster, OldHookPool pool) {
-        Method method = findMethod(cls, id, name, Context.class);
-        if (method == null) return;
+        if (method == null) {
+            mFailedHooks.add(id);
+            return;
+        }
         Hooker hooker = chain -> {
             // Capture before proceed(): nested calls may need the context.
             Context ctx = captureContext(chain.getArg(0));
@@ -608,10 +592,12 @@ public final class XposedEntry extends XposedModule {
         registerHook(id, method, hooker, pool);
     }
 
-    private void hookListWithoutContext(Class<?> cls, String id, String name,
+    private void hookListWithoutContext(Method method, String id,
                                         NoContextListAdjuster adjuster, OldHookPool pool) {
-        Method method = findMethod(cls, id, name);
-        if (method == null) return;
+        if (method == null) {
+            mFailedHooks.add(id);
+            return;
+        }
         Hooker hooker = chain -> {
             Object baseObj = chain.proceed();
             Config cfg = config(null);
@@ -652,17 +638,6 @@ public final class XposedEntry extends XposedModule {
         } catch (Throwable t) {
             mFailedHooks.add(id);
             log(Log.ERROR, TAG, "unable to hook " + id + " -> " + method, t);
-        }
-    }
-
-    private Method findMethod(Class<?> cls, String id, String name, Class<?>... params) {
-        try {
-            return cls.getDeclaredMethod(name, params);
-        } catch (Throwable t) {
-            mFailedHooks.add(id);
-            log(Log.WARN, TAG, "method not found (host version mismatch?): "
-                    + cls.getName() + "#" + name);
-            return null;
         }
     }
 
@@ -718,9 +693,9 @@ public final class XposedEntry extends XposedModule {
 
     private List<String> rawDataList(Context ctx, String key) {
         ArrayList<String> out = new ArrayList<>();
-        if (ctx == null || mListUtilsClass == null) return out;
+        Method method = mRawDataListMethod;
+        if (ctx == null || method == null) return out;
         try {
-            Method method = mListUtilsClass.getDeclaredMethod("d", Context.class, String.class);
             return asStringList(method.invoke(null, ctx, key));
         } catch (Throwable t) {
             return out;

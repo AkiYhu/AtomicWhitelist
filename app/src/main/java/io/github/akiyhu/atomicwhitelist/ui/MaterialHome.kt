@@ -287,8 +287,8 @@ private fun Md3OverviewTab(
                     },
                     supportingContent = {
                         Text(
-                            if (vm.targetInstalled) "5.2.0.x 兼容配置 · ${AppViewModel.TARGET_PACKAGE}"
-                            else "请安装原子随身听 5.2.0.6",
+                            if (vm.targetInstalled) "DexKit 动态适配 · ${AppViewModel.TARGET_PACKAGE}"
+                            else "请安装原子随身听",
                             fontSize = 12.5.sp
                         )
                     },

@@ -228,9 +228,9 @@ private fun MiuixOverviewTab(
                 BasicComponent(
                     title = if (vm.targetInstalled) "v${vm.targetVersionName} (${vm.targetVersionCode})" else "未检测到原子随身听",
                     summary = if (vm.targetInstalled) {
-                        "5.2.0.x 兼容配置 · ${AppViewModel.TARGET_PACKAGE}"
+                        "DexKit 动态适配 · ${AppViewModel.TARGET_PACKAGE}"
                     } else {
-                        "请安装原子随身听 5.2.0.6"
+                        "请安装原子随身听"
                     },
                     startAction = {
                         Icon(

@@ -8,3 +8,7 @@
 
 # Config model is parsed by name from JSON on both sides of the hook boundary.
 -keep class io.github.akiyhu.atomicwhitelist.Config { *; }
+
+# DexKit queries and native bindings are accessed from JNI / generated schema.
+-keep class org.luckypray.dexkit.** { *; }
+-keep class com.google.flatbuffers.** { *; }

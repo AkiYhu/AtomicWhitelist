@@ -11,7 +11,8 @@ val localProps = Properties().apply {
 }
 
 fun propOrEnv(propKey: String, envKey: String, legacyEnv: String? = null): String? =
-    localProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
+    providers.gradleProperty(propKey).orNull?.takeIf { it.isNotBlank() }
+        ?: localProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
         ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
         ?: legacyEnv?.let { System.getenv(it)?.takeIf { v -> v.isNotBlank() } }
 
@@ -29,8 +30,8 @@ android {
         applicationId = "io.github.akiyhu.atomicwhitelist"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     signingConfigs {
@@ -85,6 +86,9 @@ android {
 dependencies {
     compileOnly("io.github.libxposed:api:102.0.0")
     implementation("io.github.libxposed:service:102.0.0")
+
+    // Runtime dex search: resolves obfuscated host whitelist symbols.
+    implementation("org.luckypray:dexkit:2.3.1")
 
     implementation(platform("androidx.compose:compose-bom:2026.02.01"))
     implementation("androidx.activity:activity-compose:1.12.4")
